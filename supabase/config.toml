@@ -1,0 +1,6 @@
+# Supabase project configuration for Edge Functions
+
+[functions.check-monitors]
+# We enforce a dedicated CRON_SECRET header inside the function instead of
+# Supabase's public anon/user JWT check, so only the Cron scheduler can invoke it.
+verify_jwt = false
