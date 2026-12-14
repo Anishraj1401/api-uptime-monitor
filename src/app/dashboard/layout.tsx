@@ -17,7 +17,7 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <Link
             href="/dashboard"
             className="text-base font-semibold tracking-tight"
@@ -25,8 +25,8 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
             API Uptime Monitor
           </Link>
 
-          <div className="flex items-center gap-4">
-            <span className="hidden text-sm text-zinc-600 sm:inline dark:text-zinc-400">
+          <div className="flex items-center gap-3">
+            <span className="hidden max-w-[220px] truncate text-sm text-zinc-600 sm:inline dark:text-zinc-400">
               {user.email}
             </span>
             <form action={logoutAction}>
@@ -41,7 +41,7 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>
     </div>
