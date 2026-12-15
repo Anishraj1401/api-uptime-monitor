@@ -33,6 +33,14 @@ interface CheckOutcome {
   error: string | null;
 }
 
+interface TransitionRow {
+  action: "opened" | "resolved" | "none";
+  incident_id: string | null;
+  started_at: string | null;
+  resolved_at: string | null;
+  consecutive_failures: number;
+}
+
 function timingSafeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder();
   const aBytes = encoder.encode(a);
@@ -43,6 +51,30 @@ function timingSafeEqual(a: string, b: string): boolean {
     diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
   }
   return diff === 0;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatDuration(startedAt: string, resolvedAt: string): string {
+  const diffMs = Math.max(
+    0,
+    new Date(resolvedAt).getTime() - new Date(startedAt).getTime()
+  );
+  const totalSeconds = Math.round(diffMs / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const remMinutes = minutes % 60;
+  return remMinutes > 0 ? `${hours}h ${remMinutes}m` : `${hours}h`;
 }
 
 function ipv4ToUint32(ip: string): number | null {
@@ -194,7 +226,6 @@ async function resolveAndValidateHost(
     return { ok: false, error: "Blocked localhost or internal hostname" };
   }
 
-  // Literal IP check
   if (ipv4ToUint32(host) !== null || host.includes(":")) {
     if (isBlockedIp(host)) {
       return {
@@ -401,6 +432,90 @@ async function runWithConcurrency<T, R>(
   return results;
 }
 
+async function sendIncidentEmail(params: {
+  resendApiKey: string;
+  fromEmail: string;
+  toEmail: string;
+  monitor: DueMonitor;
+  outcome: CheckOutcome;
+  transition: TransitionRow;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { resendApiKey, fromEmail, toEmail, monitor, outcome, transition } =
+    params;
+  const isDown = transition.action === "opened";
+
+  const subject = isDown
+    ? `[DOWN] ${monitor.name} is unreachable`
+    : `[RECOVERED] ${monitor.name} is back up`;
+
+  const reason =
+    outcome.error ??
+    (outcome.statusCode ? `HTTP ${outcome.statusCode}` : "Check failed");
+
+  const durationText =
+    !isDown && transition.started_at && transition.resolved_at
+      ? formatDuration(transition.started_at, transition.resolved_at)
+      : null;
+
+  const safeName = escapeHtml(monitor.name);
+  const safeUrl = escapeHtml(monitor.url);
+  const safeReason = escapeHtml(reason);
+
+  const html = isDown
+    ? `
+      <div style="font-family:system-ui,sans-serif;line-height:1.5;color:#111827">
+        <h2 style="color:#dc2626;margin-bottom:8px;">Monitor Down: ${safeName}</h2>
+        <p>Your endpoint failed <strong>3 consecutive checks</strong> and an incident was opened.</p>
+        <ul>
+          <li><strong>URL:</strong> ${safeUrl}</li>
+          <li><strong>Last error:</strong> ${safeReason}</li>
+          <li><strong>Started at:</strong> ${escapeHtml(transition.started_at ?? "")}</li>
+        </ul>
+      </div>
+    `
+    : `
+      <div style="font-family:system-ui,sans-serif;line-height:1.5;color:#111827">
+        <h2 style="color:#059669;margin-bottom:8px;">Monitor Recovered: ${safeName}</h2>
+        <p>Your endpoint is responding normally again and the incident has been resolved.</p>
+        <ul>
+          <li><strong>URL:</strong> ${safeUrl}</li>
+          <li><strong>Status:</strong> HTTP ${outcome.statusCode ?? 200} (${outcome.responseMs} ms)</li>
+          ${durationText ? `<li><strong>Downtime duration:</strong> ${escapeHtml(durationText)}</li>` : ""}
+          <li><strong>Resolved at:</strong> ${escapeHtml(transition.resolved_at ?? "")}</li>
+        </ul>
+      </div>
+    `;
+
+  const text = isDown
+    ? `Monitor Down: ${monitor.name}\nURL: ${monitor.url}\nFailed 3 consecutive checks.\nLast error: ${reason}\nStarted at: ${transition.started_at ?? ""}`
+    : `Monitor Recovered: ${monitor.name}\nURL: ${monitor.url}\nStatus: HTTP ${outcome.statusCode ?? 200} (${outcome.responseMs} ms)\n${durationText ? `Downtime duration: ${durationText}\n` : ""}Resolved at: ${transition.resolved_at ?? ""}`;
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${resendApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: fromEmail,
+      to: [toEmail],
+      subject,
+      html,
+      text,
+    }),
+  });
+
+  if (!response.ok) {
+    const bodyText = await response.text();
+    return {
+      ok: false,
+      error: `Resend HTTP ${response.status}: ${bodyText}`,
+    };
+  }
+
+  return { ok: true };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
@@ -428,6 +543,11 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  const resendApiKey = Deno.env.get("RESEND_API_KEY") ?? "";
+  const resendFromEmail =
+    Deno.env.get("RESEND_FROM_EMAIL") ||
+    "API Uptime Monitor <onboarding@resend.dev>";
+
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
@@ -446,7 +566,7 @@ Deno.serve(async (req: Request) => {
 
   const monitors = (dueMonitors ?? []) as DueMonitor[];
   if (monitors.length === 0) {
-    return Response.json({ checked: 0 });
+    return Response.json({ checked: 0, alertsSent: 0 });
   }
 
   const checkOutcomes = await runWithConcurrency(
@@ -459,57 +579,99 @@ Deno.serve(async (req: Request) => {
   );
 
   const nowIso = new Date().toISOString();
+  const userEmailCache = new Map<string, string | null>();
+  let alertsSent = 0;
+  const alertErrors: string[] = [];
+  const transitionSummaries: Array<{
+    monitorId: string;
+    ok: boolean;
+    statusCode: number | null;
+    responseMs: number;
+    action: string;
+    error: string | null;
+  }> = [];
 
-  const checkRows = checkOutcomes.map(({ monitor, outcome }) => ({
-    monitor_id: monitor.id,
-    status_code: outcome.statusCode,
-    response_ms: outcome.responseMs,
-    ok: outcome.ok,
-    error: outcome.error,
-    checked_at: nowIso,
-  }));
-
-  const { error: insertError } = await supabase
-    .from("checks")
-    .insert(checkRows);
-
-  if (insertError) {
-    return Response.json(
-      { error: `Failed to save checks: ${insertError.message}` },
-      { status: 500 }
+  for (const { monitor, outcome } of checkOutcomes) {
+    const { data: transitionRows, error: transitionError } = await supabase.rpc(
+      "record_monitor_check_and_transition",
+      {
+        p_monitor_id: monitor.id,
+        p_status_code: outcome.statusCode,
+        p_response_ms: outcome.responseMs,
+        p_ok: outcome.ok,
+        p_error: outcome.error,
+        p_checked_at: nowIso,
+      }
     );
-  }
 
-  const updateResults = await Promise.allSettled(
-    checkOutcomes.map(({ monitor, outcome }) =>
-      supabase
-        .from("monitors")
-        .update({
-          status: outcome.ok ? "up" : "down",
-          consecutive_failures: outcome.ok
-            ? 0
-            : monitor.consecutive_failures + 1,
-          last_checked_at: nowIso,
-        })
-        .eq("id", monitor.id)
-    )
-  );
+    if (transitionError) {
+      alertErrors.push(
+        `Monitor ${monitor.id} transition failed: ${transitionError.message}`
+      );
+      continue;
+    }
 
-  const failedUpdates = updateResults.filter(
-    (res) =>
-      res.status === "rejected" ||
-      (res.status === "fulfilled" && res.value.error !== null)
-  ).length;
+    const transition = ((transitionRows as TransitionRow[] | null)?.[0]) ?? {
+      action: "none",
+      incident_id: null,
+      started_at: null,
+      resolved_at: null,
+      consecutive_failures: 0,
+    };
 
-  return Response.json({
-    checked: monitors.length,
-    failedUpdates,
-    results: checkOutcomes.map(({ monitor, outcome }) => ({
+    transitionSummaries.push({
       monitorId: monitor.id,
       ok: outcome.ok,
       statusCode: outcome.statusCode,
       responseMs: outcome.responseMs,
+      action: transition.action,
       error: outcome.error,
-    })),
+    });
+
+    if (transition.action === "opened" || transition.action === "resolved") {
+      if (!resendApiKey) {
+        alertErrors.push(
+          `RESEND_API_KEY not configured; skipped ${transition.action} alert for ${monitor.name}`
+        );
+        continue;
+      }
+
+      let email = userEmailCache.get(monitor.user_id);
+      if (email === undefined) {
+        const { data: userData, error: userError } =
+          await supabase.auth.admin.getUserById(monitor.user_id);
+        email = !userError && userData.user?.email ? userData.user.email : null;
+        userEmailCache.set(monitor.user_id, email);
+      }
+
+      if (!email) {
+        alertErrors.push(`No email found for user ${monitor.user_id}`);
+        continue;
+      }
+
+      const emailResult = await sendIncidentEmail({
+        resendApiKey,
+        fromEmail: resendFromEmail,
+        toEmail: email,
+        monitor,
+        outcome,
+        transition,
+      });
+
+      if (emailResult.ok) {
+        alertsSent++;
+      } else {
+        alertErrors.push(
+          `Failed ${transition.action} email for ${monitor.name}: ${emailResult.error}`
+        );
+      }
+    }
+  }
+
+  return Response.json({
+    checked: monitors.length,
+    alertsSent,
+    alertErrors,
+    results: transitionSummaries,
   });
 });
