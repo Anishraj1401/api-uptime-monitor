@@ -1,6 +1,6 @@
 -- Step 5: Enable pg_cron & pg_net and add atomic due-monitor claiming RPC
 
-create extension if not exists pg_cron with schema extensions;
+create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
 -- Atomically claims due monitors using FOR UPDATE SKIP LOCKED and updates

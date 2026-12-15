@@ -112,9 +112,12 @@ export default async function DashboardPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Link
+                      href={`/dashboard/monitors/${monitor.id}`}
+                      className="block truncate font-semibold text-zinc-900 hover:underline dark:text-zinc-100"
+                    >
                       {monitor.name}
-                    </h2>
+                    </Link>
                     <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
                       {monitor.url}
                     </p>
@@ -128,6 +131,12 @@ export default async function DashboardPage() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                  <Link
+                    href={`/dashboard/monitors/${monitor.id}`}
+                    className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    Details
+                  </Link>
                   <Link
                     href={`/dashboard/monitors/${monitor.id}/edit`}
                     className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -162,9 +171,12 @@ export default async function DashboardPage() {
                     className="transition hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40"
                   >
                     <td className="max-w-xs px-5 py-4">
-                      <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                      <Link
+                        href={`/dashboard/monitors/${monitor.id}`}
+                        className="block truncate font-medium text-zinc-900 hover:underline dark:text-zinc-100"
+                      >
                         {monitor.name}
-                      </div>
+                      </Link>
                       <div className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
                         {monitor.url}
                       </div>
@@ -180,6 +192,12 @@ export default async function DashboardPage() {
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/dashboard/monitors/${monitor.id}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                        >
+                          Details
+                        </Link>
                         <Link
                           href={`/dashboard/monitors/${monitor.id}/edit`}
                           className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
