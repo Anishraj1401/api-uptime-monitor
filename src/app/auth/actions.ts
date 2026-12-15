@@ -36,8 +36,12 @@ function parseCredentials(formData: FormData):
 
 function getSafeRedirectPath(rawNext: FormDataEntryValue | null): string {
   if (typeof rawNext !== "string") return "/dashboard";
-  // Only allow relative internal paths; block open redirects like "//evil.com"
-  if (!rawNext.startsWith("/") || rawNext.startsWith("//")) {
+  // Only allow relative internal paths; block open redirects like "//evil.com" or "/\evil.com"
+  if (
+    !rawNext.startsWith("/") ||
+    rawNext.startsWith("//") ||
+    rawNext.startsWith("/\\")
+  ) {
     return "/dashboard";
   }
   return rawNext;

@@ -3,6 +3,7 @@
 create or replace function public.enforce_monitor_limit()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 declare
   current_count integer;

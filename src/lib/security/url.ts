@@ -186,12 +186,20 @@ export interface UrlValidationResult {
   error?: string;
 }
 
+export type DnsLookupFn = (
+  hostname: string
+) => Promise<ReadonlyArray<{ address: string }>>;
+
+const defaultDnsLookup: DnsLookupFn = (hostname) =>
+  lookup(hostname, { all: true, verbatim: true });
+
 /**
  * Validates that a URL is HTTP/HTTPS, has no embedded credentials,
  * is not a local/private hostname, and resolves only to public IPs.
  */
 export async function validatePublicMonitorUrl(
-  rawUrl: string
+  rawUrl: string,
+  lookupFn: DnsLookupFn = defaultDnsLookup
 ): Promise<UrlValidationResult> {
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 2048) {
@@ -237,7 +245,7 @@ export async function validatePublicMonitorUrl(
 
   // Resolve DNS and reject if any returned IP is private/loopback/link-local.
   try {
-    const records = await lookup(host, { all: true, verbatim: true });
+    const records = await lookupFn(host);
     if (records.length === 0) {
       return { ok: false, error: "Hostname did not resolve to any IP address." };
     }
