@@ -2,7 +2,7 @@
 
 A full-stack SaaS application for monitoring HTTP/HTTPS API endpoints, tracking response times and uptime percentages, and sending automated downtime and recovery email alerts.
 
-**Live Demo:** `https://<your-vercel-app>.vercel.app` *(replace with your deployed Vercel URL)*
+**Live Demo:** [https://api-uptime-monitor-psi.vercel.app/](https://api-uptime-monitor-psi.vercel.app/)
 
 ---
 
@@ -63,7 +63,7 @@ flowchart LR
 ### 1. Clone and Install Dependencies
 
 ```bash
-git clone https://github.com/<your-username>/api-uptime-monitor.git
+git clone https://github.com/Anishraj1401/api-uptime-monitor.git
 cd api-uptime-monitor
 npm install
 ```
@@ -91,7 +91,7 @@ Then open **Supabase Dashboard → SQL Editor** and run the migration files in o
 4. `supabase/migrations/20261214000004_incident_transition.sql` (`record_monitor_check_and_transition` RPC)
 5. `supabase/migrations/20261214000005_cleanup_old_checks.sql` (daily 30-day retention cleanup job)
 
-In **Authentication → URL Configuration**, add `http://localhost:3000/auth/confirm` and `https://<your-vercel-app>.vercel.app/auth/confirm` to **Redirect URLs**.
+In **Authentication → URL Configuration**, add `http://localhost:3000/auth/confirm` and `https://api-uptime-monitor-psi.vercel.app/auth/confirm` to **Redirect URLs**.
 
 ### 4. Deploy the `check-monitors` Edge Function & Cron Job
 
